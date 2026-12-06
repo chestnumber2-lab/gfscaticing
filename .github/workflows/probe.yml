@@ -6,7 +6,6 @@ jobs:
     steps:
       - shell: bash {0}
         run: |
-          Y=$(date -u -d yesterday +%Y%m%d); A=https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.$Y/00/atmos
-          for f in pgrb2.0p25 pgrb2b.0p25; do echo "== $f f006 vars"; curl -s -m 60 $A/gfs.t00z.$f.f006.idx > /tmp/i; wc -l < /tmp/i
-            grep -i -E 'ICSEV|ICIP|ICE|EDP|EDR|TURB|CAT|GTG|ICMR' /tmp/i | head -20
-            echo "-- vars at 600/500/400/300 mb:"; grep -E ':(600|500|400|300) mb:' /tmp/i | cut -d: -f4,5 | tr '\n' ' '; echo; done
+          Y=$(date -u -d yesterday +%Y%m%d); P='https://imd-proxy.chestnumber2.workers.dev/?url='
+          for u in https://nomads.ncep.noaa.gov/pub/data/nccf/com/wafs/prod/wafs.$Y/00/ https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/gfs.$Y/00/atmos/ https://ftpprd.ncep.noaa.gov/data/nccf/com/wafs/prod/wafs.$Y/00/; do
+            echo "== via worker: $u"; curl -s -m 90 -o /tmp/o -w 'HTTP %{http_code} %{size_download}B\n' "$P$u"; grep -o 'href="[^"]*"' /tmp/o | grep -v '?' | head -15; head -c 300 /tmp/o | tr '\n' ' '; echo; done
