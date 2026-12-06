@@ -187,7 +187,7 @@ def product(kind, fls, f, lats, lons):
         return np.where(psfc < p + 10, -1.0, icing(f, p)), [p]
     levs = CAT_LAYERS[tuple(fls[::len(fls) - 1])]                    # ~100-hPa layer spanning the band
     ti = ellrod(f, levs[0], levs[1], lats, lons)
-    return np.where(psfc < levs[0] + 10, -1.0, ti), levs
+    return np.where(psfc < levs[0] + 40, -1.0, ti), levs      # lower level within 40 hPa of the ground
 
 
 # ───────────────────────────────────────────────────────────── plotting

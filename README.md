@@ -24,7 +24,7 @@ Products: `icing_fl140`, `icing_fl180`, `cat_fl210_240`, `cat_fl270_300`.
 - Source: NOAA GFS 0.25° (`pgrb2` files) from the AWS open-data mirror. NOAA's global WAFS icing/GTG files are restricted, so these charts are derived from the model fields.
 - **Icing:** supercooled cloud liquid water (cloud water mixing ratio × air density), only where the temperature is between 0 and −20 °C. Trace ≥ 0.01, light ≥ 0.05, moderate ≥ 0.15, severe ≥ 0.30 g/m³. Saturated rising air (RH ≥ 90 %, ω ≤ −0.1 Pa/s) with no resolved cloud water also counts as trace. FL140 uses 600 hPa and FL180 uses 500 hPa.
 - **CAT:** Ellrod–Knapp index TI1 (vertical wind shear × deformation, units 10⁻⁷ s⁻²) across a ~100-hPa layer: 500–400 hPa for FL210–240 and 400–300 hPa for FL270–300. Winds are smoothed over ~1° first, close to the grid spacing the index thresholds were tuned on. Light 4–8, moderate 8–12, severe > 12.
-- Grey areas: the level is below the terrain (Himalaya, Tibetan plateau).
+- Grey areas: the level is below the terrain (Himalaya, Tibetan plateau); for CAT also where the layer bottom is within 40 hPa of the ground.
 - **This is model-derived guidance, not official WAFS.** For flight documentation, use WAFS data from an authorised source.
 - Country outlines use Natural Earth's India point-of-view boundaries.
 
