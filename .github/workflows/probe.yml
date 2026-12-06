@@ -6,19 +6,17 @@ jobs:
     steps:
       - shell: bash {0}
         run: |
-          set +e
-          echo '== raw nomads gfs/prod head'; curl -s -m 60 -A probe -D - https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/ | head -c 1500; echo
-          D=$(date -u +%Y%m%d); Y=$(date -u -d yesterday +%Y%m%d)
-          N=https://nomads.ncep.noaa.gov/pub/data/nccf/com
-          echo "== nomads com/ top"; curl -s -m 60 -A probe $N/ | grep -o 'href="[^"]*"' | head -80
-          echo "== nomads gfs/prod"; curl -s -m 60 -A probe -o /tmp/g.html -w '%{http_code}\n' $N/gfs/prod/; grep -o 'href="[^"]*"' /tmp/g.html | tail -12
-          echo "== nomads gfs.$Y/00/atmos wafs-ish"; curl -s -m 90 -A probe $N/gfs/prod/gfs.$Y/00/atmos/ | grep -o 'href="[^"]*"' | grep -i -E 'wafs|icing|gtg|awf|hazard' | head -40
-          echo "== nomads wafs/prod"; curl -s -m 60 -A probe $N/wafs/prod/ | grep -o 'href="[^"]*"' | tail -10
-          echo "== nomads wafs.$Y"; curl -s -m 60 -A probe $N/wafs/prod/wafs.$Y/ | grep -o 'href="[^"]*"' | tail -10
-          for h in 00 06; do for sub in "" grib2/ grib2/0p25/ grib2/0p25/blending/; do
-            echo "== wafs.$Y/$h/$sub"; curl -s -m 60 -A probe $N/wafs/prod/wafs.$Y/$h/$sub | grep -o 'href="[^"]*"' | grep -v '^href="?' | head -25; done; done
+          Y=$(date -u -d yesterday +%Y%m%d)
           A=https://noaa-gfs-bdp-pds.s3.amazonaws.com
-          echo "== aws gfs.$Y/00/atmos wafs"; curl -s -m 60 "$A/?list-type=2&prefix=gfs.$Y/00/atmos/gfs.t00z.wafs&max-keys=40" | grep -o '<Key>[^<]*' | head -40
-          echo "== aws top-level wafs?"; curl -s -m 60 "$A/?list-type=2&delimiter=/&max-keys=20" | grep -o '<Prefix>[^<]*' | head -20
-          echo "== aws gfs.$Y/00/ (dirs)"; curl -s -m 60 "$A/?list-type=2&prefix=gfs.$Y/00/&delimiter=/" | grep -o '<Prefix>[^<]*'
-          echo "== aws gfs.$Y/00/wafs"; curl -s -m 60 "$A/?list-type=2&prefix=gfs.$Y/00/wafs/&max-keys=60" | grep -o '<Key>[^<]*' | head -60
+          echo "== aws all keys gfs.$Y/00/atmos (wafs/awf/gtg/ice)"; tok=""
+          for i in 1 2 3 4 5 6 7 8; do
+            url="$A/?list-type=2&prefix=gfs.$Y/00/atmos/&max-keys=1000"; [ -n "$tok" ] && url="$url&continuation-token=$(python3 -c 'import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1]))' "$tok")"
+            curl -s -m 60 "$url" > /tmp/l.xml; grep -o '<Key>[^<]*' /tmp/l.xml | sed 's/<Key>//' >> /tmp/keys.txt
+            tok=$(grep -o '<NextContinuationToken>[^<]*' /tmp/l.xml | sed 's/<NextContinuationToken>//'); [ -z "$tok" ] && break; done
+          wc -l /tmp/keys.txt; grep -i -E 'wafs|awf|gtg|ice|icing|turb' /tmp/keys.txt | head -30
+          echo "-- name patterns:"; sed -E 's#.*/##; s/f[0-9]{3}/fXXX/; s/anl/fXXX/' /tmp/keys.txt | sort | uniq -c | sort -rn | head -40
+          echo "== ftpprd"; curl -s -m 60 -A Mozilla/5.0 https://ftpprd.ncep.noaa.gov/data/nccf/com/ | grep -o 'href="[^"]*"' | head -60
+          echo "== ftpprd wafs/prod"; curl -s -m 60 -A Mozilla/5.0 https://ftpprd.ncep.noaa.gov/data/nccf/com/wafs/prod/ | grep -o 'href="[^"]*"' | tail -8
+          W=https://ftpprd.ncep.noaa.gov/data/nccf/com/wafs/prod/wafs.$Y/00
+          for sub in "" grib2/ grib2/0p25/ grib2/0p25/blending/ grib2/0p25/upp/ upp/; do echo "== ftpprd wafs.$Y/00/$sub"; curl -s -m 60 -A Mozilla/5.0 $W/$sub | grep -o 'href="[^"]*"' | grep -v '?' | head -30; done
+          echo "== nomads (browser UA)"; curl -s -m 60 -A Mozilla/5.0 https://nomads.ncep.noaa.gov/pub/data/nccf/com/wafs/prod/ | head -c 600
