@@ -6,6 +6,8 @@ jobs:
     steps:
       - shell: bash {0}
         run: |
-          Y=$(date -u -d yesterday +%Y%m%d); P='https://imd-proxy.chestnumber2.workers.dev/?url='
-          for u in https://nomads.ncep.noaa.gov/pub/data/nccf/com/wafs/prod/wafs.$Y/00/ https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/gfs.$Y/00/atmos/ https://ftpprd.ncep.noaa.gov/data/nccf/com/wafs/prod/wafs.$Y/00/; do
-            echo "== via worker: $u"; curl -s -m 90 -o /tmp/o -w 'HTTP %{http_code} %{size_download}B\n' "$P$u"; grep -o 'href="[^"]*"' /tmp/o | grep -v '?' | head -15; head -c 300 /tmp/o | tr '\n' ' '; echo; done
+          Y=$(date -u -d yesterday +%Y%m%d); T=$(date -u +%Y%m%d); P='https://imd-proxy.chestnumber2.workers.dev/?url='; N=https://nomads.ncep.noaa.gov/pub/data/nccf/com
+          get(){ curl -s -m 120 -o /tmp/o -w "HTTP %{http_code} %{size_download}B  $1\n" "$P$1"; }
+          get $N/gfs/prod/gfs.$Y/00/atmos/; grep -o 'href="[^"]*"' /tmp/o | grep -i -E 'wafs|awf|gtg|icing' | head -20
+          for u in $N/ $N/wafs/ $N/wafs/prod/ $N/wafs/prod/wafs.$T/ $N/wafs/prod/wafs.$Y/ $N/wafs/prod/wafs.$Y/00/ $N/wafs/prod/wafs.$Y/00/grib2/ $N/wafs/prod/wafs.$Y/00/grib2/0p25/ $N/wafs/prod/wafs.$Y/00/grib2/0p25/blending/; do
+            get $u; grep -o 'href="[^"]*"' /tmp/o | grep -v -E '\?|^href="/' | head -25; done
