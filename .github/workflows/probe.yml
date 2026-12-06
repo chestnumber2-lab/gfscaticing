@@ -6,17 +6,7 @@ jobs:
     steps:
       - shell: bash {0}
         run: |
-          Y=$(date -u -d yesterday +%Y%m%d)
-          A=https://noaa-gfs-bdp-pds.s3.amazonaws.com
-          echo "== aws all keys gfs.$Y/00/atmos (wafs/awf/gtg/ice)"; tok=""
-          for i in 1 2 3 4 5 6 7 8; do
-            url="$A/?list-type=2&prefix=gfs.$Y/00/atmos/&max-keys=1000"; [ -n "$tok" ] && url="$url&continuation-token=$(python3 -c 'import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1]))' "$tok")"
-            curl -s -m 60 "$url" > /tmp/l.xml; grep -o '<Key>[^<]*' /tmp/l.xml | sed 's/<Key>//' >> /tmp/keys.txt
-            tok=$(grep -o '<NextContinuationToken>[^<]*' /tmp/l.xml | sed 's/<NextContinuationToken>//'); [ -z "$tok" ] && break; done
-          wc -l /tmp/keys.txt; grep -i -E 'wafs|awf|gtg|ice|icing|turb' /tmp/keys.txt | head -30
-          echo "-- name patterns:"; sed -E 's#.*/##; s/f[0-9]{3}/fXXX/; s/anl/fXXX/' /tmp/keys.txt | sort | uniq -c | sort -rn | head -40
-          echo "== ftpprd"; curl -s -m 60 -A Mozilla/5.0 https://ftpprd.ncep.noaa.gov/data/nccf/com/ | grep -o 'href="[^"]*"' | head -60
-          echo "== ftpprd wafs/prod"; curl -s -m 60 -A Mozilla/5.0 https://ftpprd.ncep.noaa.gov/data/nccf/com/wafs/prod/ | grep -o 'href="[^"]*"' | tail -8
-          W=https://ftpprd.ncep.noaa.gov/data/nccf/com/wafs/prod/wafs.$Y/00
-          for sub in "" grib2/ grib2/0p25/ grib2/0p25/blending/ grib2/0p25/upp/ upp/; do echo "== ftpprd wafs.$Y/00/$sub"; curl -s -m 60 -A Mozilla/5.0 $W/$sub | grep -o 'href="[^"]*"' | grep -v '?' | head -30; done
-          echo "== nomads (browser UA)"; curl -s -m 60 -A Mozilla/5.0 https://nomads.ncep.noaa.gov/pub/data/nccf/com/wafs/prod/ | head -c 600
+          Y=$(date -u -d yesterday +%Y%m%d); A=https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.$Y/00/atmos
+          for f in pgrb2.0p25 pgrb2b.0p25; do echo "== $f f006 vars"; curl -s -m 60 $A/gfs.t00z.$f.f006.idx > /tmp/i; wc -l < /tmp/i
+            grep -i -E 'ICSEV|ICIP|ICE|EDP|EDR|TURB|CAT|GTG|ICMR' /tmp/i | head -20
+            echo "-- vars at 600/500/400/300 mb:"; grep -E ':(600|500|400|300) mb:' /tmp/i | cut -d: -f4,5 | tr '\n' ' '; echo; done
