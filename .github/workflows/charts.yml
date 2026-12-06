@@ -1,0 +1,55 @@
+name: GFS icing/CAT charts
+
+on:
+  schedule:
+    # ~35 min after each cycle's aviation hazard output is normally ready
+    - cron: '35 5,11,17,23 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write   # push the charts branch
+  actions: write    # keep this scheduled workflow from being auto-disabled
+
+concurrency:
+  group: charts
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Cache Natural Earth map data
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/cartopy
+          key: cartopy-naturalearth-v1
+
+      - run: pip install -r requirements.txt
+
+      - name: Build charts
+        run: python make_charts.py out
+
+      - name: Publish to the charts branch (single commit, no history growth)
+        run: |
+          cd out
+          git init -q -b charts
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Charts $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" charts
+
+      - name: Keep the schedule alive
+        # GitHub pauses scheduled workflows in repos with no activity for 60 days;
+        # re-enabling the workflow resets that without adding commits.
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/charts.yml/enable" || true
