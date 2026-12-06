@@ -4,7 +4,10 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - run: |
+      - shell: bash {0}
+        run: |
+          set +e
+          echo '== raw nomads gfs/prod head'; curl -s -m 60 -A probe -D - https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/ | head -c 1500; echo
           D=$(date -u +%Y%m%d); Y=$(date -u -d yesterday +%Y%m%d)
           N=https://nomads.ncep.noaa.gov/pub/data/nccf/com
           echo "== nomads com/ top"; curl -s -m 60 -A probe $N/ | grep -o 'href="[^"]*"' | head -80
