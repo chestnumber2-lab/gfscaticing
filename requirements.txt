@@ -3,3 +3,4 @@ requests
 matplotlib
 cartopy
 pygrib
+scipy

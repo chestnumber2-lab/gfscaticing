@@ -8,10 +8,10 @@ Products (each at 0830 / 1130 / 1430 / 1730 IST = 03 / 06 / 09 / 12 UTC):
   cat_fl210_240   worst GTG turbulence (EDR) between FL210 and FL240
   cat_fl270_300   worst GTG turbulence (EDR) between FL270 and FL300
 
-Data: NOAA GFS 0.25 deg (pgrb2 + pgrb2b, AWS open-data mirror). NOAA's own global
+Data: NOAA GFS 0.25 deg (pgrb2, AWS open-data mirror). NOAA's own global
 icing/GTG (WAFS) files are restricted, so both products are derived here:
   icing  supercooled cloud liquid water at 600 hPa (FL140) / 500 hPa (FL180), -20..0 C
-  CAT    Ellrod-Knapp TI1 (vertical wind shear x deformation), worst 25-hPa layer
+  CAT    Ellrod-Knapp TI1 (vertical wind shear x deformation), 500-400 / 400-300 hPa, ~1 deg smoothed winds
 Guidance only, not official WAFS.
 
 Usage:  python make_charts.py OUT_DIR
@@ -69,8 +69,7 @@ def fl_to_hpa(fl):
 
 
 # ───────────────────────────────────────────────────────────── data (GFS 0.25 on AWS)
-# pgrb2 has 50-hPa steps (600, 550, 500, 450, 400, 350, 300); pgrb2b adds the 25-hPa levels in between.
-LEVELS = {'pgrb2': [600, 500, 450, 400, 350, 300], 'pgrb2b': [475, 425, 325]}
+LEVELS = {'pgrb2': [600, 500, 400, 300]}
 VARS = ['TMP', 'RH', 'VVEL', 'CLMR', 'UGRD', 'VGRD', 'HGT']
 
 
@@ -141,6 +140,8 @@ def load(run, fh, tmp):
 
 
 # ───────────────────────────────────────────────────────────── diagnostics
+SMOOTH = 5                                            # grid points (0.25 deg) for the wind smoothing
+CAT_LAYERS = {(210, 240): (500, 400), (270, 300): (400, 300)}
 def icing(f, p):
     """Icing category 0-4 at pressure level p (hPa), from supercooled liquid water.
 
@@ -166,13 +167,15 @@ def ellrod(f, p1, p2, lats, lons):
     dlat = np.deg2rad(np.gradient(lats, axis=0))
     dlon = np.deg2rad(np.gradient(lons, axis=1))
     dy, dx = R * dlat, R * np.cos(lat) * dlon
-    u = (f[('UGRD', p1)] + f[('UGRD', p2)]) / 2
-    v = (f[('VGRD', p1)] + f[('VGRD', p2)]) / 2
+    from scipy.ndimage import uniform_filter
+    sm = lambda a: uniform_filter(a, size=SMOOTH, mode='nearest')   # ~1 deg, close to the grids TI1 was tuned on
+    u1, v1, u2, v2 = sm(f[('UGRD', p1)]), sm(f[('VGRD', p1)]), sm(f[('UGRD', p2)]), sm(f[('VGRD', p2)])
+    u, v = (u1 + u2) / 2, (v1 + v2) / 2
     dudx, dvdx = np.gradient(u, axis=1) / dx, np.gradient(v, axis=1) / dx
     dudy, dvdy = np.gradient(u, axis=0) / dy, np.gradient(v, axis=0) / dy
     deform = np.hypot(dudx - dvdy, dvdx + dudy)
-    dz = np.maximum(f[('HGT', p2)] - f[('HGT', p1)], 50.0)
-    vws = np.hypot(f[('UGRD', p2)] - f[('UGRD', p1)], f[('VGRD', p2)] - f[('VGRD', p1)]) / dz
+    dz = np.maximum(f[('HGT', p2)] - f[('HGT', p1)], 200.0)
+    vws = np.hypot(u2 - u1, v2 - v1) / dz
     return vws * deform * 1e7
 
 
@@ -182,9 +185,8 @@ def product(kind, fls, f, lats, lons):
     if kind == 'icing':
         p = min([600, 500], key=lambda q: abs(q - fl_to_hpa(fls[0])))
         return np.where(psfc < p + 10, -1.0, icing(f, p)), [p]
-    lo, hi = fl_to_hpa(fls[0]) + 12, fl_to_hpa(fls[-1]) - 12          # pressure bounds of the layer
-    levs = sorted([q for q in (475, 450, 425, 400, 350, 325, 300) if hi <= q <= lo], reverse=True)
-    ti = np.max([ellrod(f, a, b, lats, lons) for a, b in zip(levs, levs[1:])], axis=0)
+    levs = CAT_LAYERS[tuple(fls[::len(fls) - 1])]                    # ~100-hPa layer spanning the band
+    ti = ellrod(f, levs[0], levs[1], lats, lons)
     return np.where(psfc < levs[0] + 10, -1.0, ti), levs
 
 
@@ -331,7 +333,7 @@ def main():
                     flds, la, lo = res
                     field, levs = product(p['kind'], p['fls'], flds, la, lo)
                 method = ('icing from GFS supercooled cloud water' if p['kind'] == 'icing'
-                          else 'Ellrod turbulence index TI1, worst of the layer')
+                          else 'Ellrod turbulence index TI1 over the layer')
                 lv = '/'.join(f'{q} hPa' for q in levs) or 'n/a'
                 sub = f'GFS {run:%d %b %HZ} +{fh:02d}h  |  {lv}  |  {method}  |  derived guidance, not official WAFS'
                 plot(field, la, lo, p['kind'], title, sub, path)
