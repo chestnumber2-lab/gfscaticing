@@ -8,9 +8,11 @@ Products (each at 0830 / 1130 / 1430 / 1730 IST = 03 / 06 / 09 / 12 UTC):
   cat_fl210_240   worst GTG turbulence (EDR) between FL210 and FL240
   cat_fl270_300   worst GTG turbulence (EDR) between FL270 and FL300
 
-Data: NOAA/NCEP GFS aviation hazard output (icing severity + GTG turbulence,
-0.25 deg), published openly on NOMADS. This is GFS-only guidance from WAFC
-Washington's processing, NOT the official blended WAFS data set.
+Data: NOAA GFS 0.25 deg (pgrb2 + pgrb2b, AWS open-data mirror). NOAA's own global
+icing/GTG (WAFS) files are restricted, so both products are derived here:
+  icing  supercooled cloud liquid water at 600 hPa (FL140) / 500 hPa (FL180), -20..0 C
+  CAT    Ellrod-Knapp TI1 (vertical wind shear x deformation), worst 25-hPa layer
+Guidance only, not official WAFS.
 
 Usage:  python make_charts.py OUT_DIR
 Writes  OUT_DIR/latest.json, OUT_DIR/YYYYMMDD/<product>_<HHMM>.png, OUT_DIR/index.html
@@ -39,9 +41,10 @@ OUT = sys.argv[1] if len(sys.argv) > 1 else 'out'
 W, E, S, N = 60.0, 100.0, 5.0, 38.0          # India + surroundings
 VALID_UTC = [3, 6, 9, 12]                     # 0830 1130 1430 1730 IST
 IST = dt.timedelta(hours=5, minutes=30)
-MAX_FH = 48                                   # hazard output stops at T+48
-NOMADS = 'https://nomads.ncep.noaa.gov/pub/data/nccf/com'
+MAX_FH = 72
 AWS = 'https://noaa-gfs-bdp-pds.s3.amazonaws.com'
+NOTE = ('Derived from NOAA GFS 0.25 deg: icing from supercooled cloud liquid water (-20 to 0 C); '
+        'CAT from the Ellrod-Knapp index (vertical wind shear x deformation). Guidance only, not official WAFS')
 UA = {'User-Agent': 'gfs-aviation-charts/1.0 (github actions)'}
 
 PRODUCTS = {
@@ -65,173 +68,133 @@ def fl_to_hpa(fl):
     return 1013.25 * (1 - 0.0065 * h / 288.15) ** 5.25588
 
 
-# ───────────────────────────────────────────────────────────── discovery
-_listing_cache = {}
+# ───────────────────────────────────────────────────────────── data (GFS 0.25 on AWS)
+# pgrb2 has 50-hPa steps (600, 550, 500, 450, 400, 350, 300); pgrb2b adds the 25-hPa levels in between.
+LEVELS = {'pgrb2': [600, 500, 450, 400, 350, 300], 'pgrb2b': [475, 425, 325]}
+VARS = ['TMP', 'RH', 'VVEL', 'CLMR', 'UGRD', 'VGRD', 'HGT']
 
 
-def listing(url):
-    """Return the hrefs of an HTTP directory listing (cached)."""
-    if url in _listing_cache:
-        return _listing_cache[url]
-    try:
-        r = requests.get(url, headers=UA, timeout=60)
-        hrefs = re.findall(r'href="([^"?]+)"', r.text) if r.ok else []
-    except requests.RequestException:
-        hrefs = []
-    hrefs = [urllib.parse.unquote(h.split('/')[-2] + '/' if h.endswith('/') else h.split('/')[-1]) for h in hrefs]
-    _listing_cache[url] = hrefs
-    return hrefs
-
-
-def hazard_files(run):
-    """Map forecast hour -> URL of the hazard GRIB2 for one GFS cycle.
-
-    Searches the GFS atmos folder and the separate WAFS package folder on
-    NOMADS, preferring blended > unblended > GFS-native files.
-    """
+def gfs_url(run, fh, kind):
     d, hh = run.strftime('%Y%m%d'), run.strftime('%H')
-    found = {}   # fh -> (rank, url)
-
-    def consider(url, name):
-        if not name.endswith('.grib2') or not re.search(r'wafs', name, re.I) or '0p25' not in name:
-            return
-        if re.search(r'grb45|nouswafs|1p25', name, re.I):
-            return
-        m = re.search(r'f(\d{2,3})\.grib2$', name)
-        if not m:
-            return
-        fh = int(m.group(1))
-        rank = 0 if 'blended' in name.lower() and 'unblended' not in name.lower() else (1 if 'unblended' in name.lower() else 2)
-        if fh not in found or rank < found[fh][0]:
-            found[fh] = (rank, url)
-
-    # 1. GFS atmos folder (gfs.tHHz.wafs_0p25.fFFF.grib2)
-    base = f'{NOMADS}/gfs/prod/gfs.{d}/{hh}/atmos/'
-    for name in listing(base):
-        consider(base + name, name)
-
-    # 2. separate WAFS package (wafs.YYYYMMDD/HH/...): crawl a few levels deep
-    def crawl(url, depth):
-        for name in listing(url):
-            if name.endswith('/'):
-                if depth > 0 and not name.startswith('..'):
-                    crawl(url + name, depth - 1)
-            else:
-                consider(url + name, name)
-    wroot = f'{NOMADS}/wafs/prod/'
-    for name in listing(wroot):
-        if name.rstrip('/') == f'wafs.{d}':
-            crawl(f'{wroot}wafs.{d}/{hh}/', 3)
-
-    # 3. AWS open-data mirror of GFS, if NOMADS listing came back empty
-    if not found:
-        for fh in range(0, MAX_FH + 1, 3):
-            found[fh] = (3, f'{AWS}/gfs.{d}/{hh}/atmos/gfs.t{hh}z.wafs_0p25.f{fh:03d}.grib2')
-    return {fh: u for fh, (r, u) in found.items()}
+    return f'{AWS}/gfs.{d}/{hh}/atmos/gfs.t{hh}z.{kind}.0p25.f{fh:03d}'
 
 
-# ───────────────────────────────────────────────────────────── download
-HAZARD_VAR = re.compile(r'ICE|ICSEV|EDP|EDR|TURB|GTG|CAT', re.I)
+_idx = {}
 
 
-def download(url, dest):
-    """Fetch only the icing/turbulence messages via the .idx file when possible."""
-    try:
-        idx = requests.get(url + '.idx', headers=UA, timeout=60)
-        if idx.ok and idx.text.strip():
-            lines = [l.split(':') for l in idx.text.strip().splitlines()]
-            starts = [int(l[1]) for l in lines]
-            want = [i for i, l in enumerate(lines) if len(l) > 3 and HAZARD_VAR.search(l[3])]
-            if want:
-                with open(dest, 'wb') as f:
-                    for i in want:
-                        end = starts[i + 1] - 1 if i + 1 < len(starts) else ''
-                        r = requests.get(url, headers={**UA, 'Range': f'bytes={starts[i]}-{end}'}, timeout=120)
-                        if r.status_code not in (200, 206):
-                            raise IOError(f'range {r.status_code}')
+def idx(url):
+    if url not in _idx:
+        try:
+            r = requests.get(url + '.idx', headers=UA, timeout=60)
+            _idx[url] = [l.split(':') for l in r.text.strip().splitlines()] if r.ok else None
+        except requests.RequestException:
+            _idx[url] = None
+    return _idx[url]
+
+
+def available(run, fh):
+    return all(idx(gfs_url(run, fh, k)) for k in LEVELS)
+
+
+def fetch_messages(url, want, dest):
+    """Byte-range download of the idx lines for which want(var, level) is true."""
+    lines = idx(url)
+    starts = [int(l[1]) for l in lines]
+    sel = [i for i, l in enumerate(lines) if want(l[3], l[4])]
+    with open(dest, 'wb') as f:
+        for i in sel:
+            end = starts[i + 1] - 1 if i + 1 < len(starts) else ''
+            for attempt in range(3):
+                try:
+                    r = requests.get(url, headers={**UA, 'Range': f'bytes={starts[i]}-{end}'}, timeout=120)
+                    if r.status_code in (200, 206):
                         f.write(r.content)
-                log(f'    idx: {len(want)} of {len(lines)} messages')
-                return True
-    except (requests.RequestException, IOError, ValueError) as e:
-        log('    idx path failed:', e)
-    try:
-        with requests.get(url, headers=UA, timeout=300, stream=True) as r:
-            if not r.ok:
-                return False
-            with open(dest, 'wb') as f:
-                for chunk in r.iter_content(1 << 20):
-                    f.write(chunk)
-        return True
-    except requests.RequestException as e:
-        log('    download failed:', e)
-        return False
+                        break
+                except requests.RequestException:
+                    pass
+                time.sleep(2 * (attempt + 1))
+            else:
+                raise IOError(f'range download failed: {url} {lines[i][3]} {lines[i][4]}')
+    return len(sel)
 
 
-# ───────────────────────────────────────────────────────────── decode
-_inventory_logged = False
-
-
-def read_fields(path):
-    """Return {'icing': {hPa: (data, lats, lons, name)}, 'turb': {...}} for the India box."""
+def load(run, fh, tmp):
+    """Return {(VAR, hPa): 2-D array}, plus 'PSFC', lats, lons for the India box."""
     import pygrib
-    global _inventory_logged
-    out = {'icing': {}, 'turb': {}}
-    grbs = pygrib.open(path)
-    for m in grbs:
-        name = getattr(m, 'name', '')
-        cat = m['parameterCategory'] if m.valid_key('parameterCategory') else None
-        num = m['parameterNumber'] if m.valid_key('parameterNumber') else None
-        tol = m.typeOfLevel
-        if not _inventory_logged:
-            log(f'      {m.shortName:10s} cat={cat} num={num} {tol}={m.level}  {name}')
-        if tol == 'isobaricInPa':
-            hpa = m.level / 100.0
-        elif tol == 'isobaricInhPa':
-            hpa = float(m.level)
-            if m.valid_key('scaledValueOfFirstFixedSurface') and m.valid_key('scaleFactorOfFirstFixedSurface'):
-                hpa = m['scaledValueOfFirstFixedSurface'] / 10 ** m['scaleFactorOfFirstFixedSurface'] / 100.0
-        else:
-            continue
-        lname = name.lower()
-        if 'icing' in lname or (cat == 19 and num in (37, 234)):
-            kind = 'icing'
-        elif 'eddy dissipation' in lname or 'turbulence' in lname or (cat == 19 and num in (28, 29, 30)):
-            kind = 'turb'
-        else:
-            continue
-        data, lats, lons = m.data(lat1=S, lat2=N, lon1=W, lon2=E)
-        prev = out[kind].get(round(hpa, 1))
-        # if both mean and max turbulence exist at one level, keep the max
-        if prev is not None and kind == 'turb' and 'max' not in lname:
-            continue
-        out[kind][round(hpa, 1)] = (np.ma.masked_invalid(np.ma.asarray(data, dtype=float)), lats, lons, name)
-    grbs.close()
-    _inventory_logged = True
-    return out
+    fields, lats, lons = {}, None, None
+    for kind, levs in LEVELS.items():
+        url = gfs_url(run, fh, kind)
+        names = {f'{p} mb' for p in levs}
+        dest = os.path.join(tmp, f'{kind}.grib2')
+        n = fetch_messages(url, lambda v, l: (v in VARS and l in names) or (kind == 'pgrb2' and v == 'PRES' and l == 'surface'), dest)
+        log(f'    {kind}: {n} fields')
+        for m in pygrib.open(dest):
+            data, la, lo = m.data(lat1=S, lat2=N, lon1=W, lon2=E)
+            lats, lons = la, lo
+            key = 'PSFC' if m.typeOfLevel == 'surface' else (m.shortName.upper(), int(m.level))
+            fields[key] = np.asarray(data, dtype=float)
+        os.remove(dest)
+    # pygrib short names -> idx names
+    rename = {'T': 'TMP', 'R': 'RH', 'W': 'VVEL', 'CLWMR': 'CLMR', 'U': 'UGRD', 'V': 'VGRD', 'GH': 'HGT'}
+    fields = {(rename.get(k[0], k[0]), k[1]) if isinstance(k, tuple) else k: v for k, v in fields.items()}
+    return fields, lats, lons
 
 
-def pick_levels(levels, fls, tol=6.0):
-    """Levels (hPa) in the file closest to each FL, within tol hPa."""
-    chosen = []
-    for fl in fls:
-        target = fl_to_hpa(fl)
-        best = min(levels, key=lambda p: abs(p - target), default=None)
-        if best is not None and abs(best - target) <= tol and best not in chosen:
-            chosen.append(best)
-    return chosen
+# ───────────────────────────────────────────────────────────── diagnostics
+def icing(f, p):
+    """Icing category 0-4 at pressure level p (hPa), from supercooled liquid water.
+
+    LWC (g/m3) = cloud liquid mixing ratio x air density, only where -20 C <= T <= 0 C.
+      trace >= 0.01, light >= 0.05, moderate >= 0.15, severe >= 0.30 g/m3
+    Saturated ascent (RH >= 90 %, omega <= -0.1 Pa/s) with no resolved cloud water still counts as trace.
+    """
+    t = f[('TMP', p)] - 273.15
+    rho = p * 100.0 / (287.05 * f[('TMP', p)])
+    lwc = np.maximum(f[('CLMR', p)], 0) * rho * 1000.0
+    cat = np.zeros_like(t)
+    for thr, c in ((0.01, 1), (0.05, 2), (0.15, 3), (0.30, 4)):
+        cat = np.where(lwc >= thr, c, cat)
+    cat = np.where((cat == 0) & (f[('RH', p)] >= 90) & (f[('VVEL', p)] <= -0.1), 1, cat)
+    cat = np.where((t > 0) | (t < -20), 0, cat)
+    return cat
 
 
-def hpa_to_fl(p):
-    return min(range(50, 460, 10), key=lambda fl: abs(fl_to_hpa(fl) - p))
+def ellrod(f, p1, p2, lats, lons):
+    """Ellrod-Knapp turbulence index TI1 = VWS x DEF between levels p1 (lower) and p2 (upper), in 1e-7 s^-2."""
+    R = 6.371e6
+    lat = np.deg2rad(lats)
+    dlat = np.deg2rad(np.gradient(lats, axis=0))
+    dlon = np.deg2rad(np.gradient(lons, axis=1))
+    dy, dx = R * dlat, R * np.cos(lat) * dlon
+    u = (f[('UGRD', p1)] + f[('UGRD', p2)]) / 2
+    v = (f[('VGRD', p1)] + f[('VGRD', p2)]) / 2
+    dudx, dvdx = np.gradient(u, axis=1) / dx, np.gradient(v, axis=1) / dx
+    dudy, dvdy = np.gradient(u, axis=0) / dy, np.gradient(v, axis=0) / dy
+    deform = np.hypot(dudx - dvdy, dvdx + dudy)
+    dz = np.maximum(f[('HGT', p2)] - f[('HGT', p1)], 50.0)
+    vws = np.hypot(f[('UGRD', p2)] - f[('UGRD', p1)], f[('VGRD', p2)] - f[('VGRD', p1)]) / dz
+    return vws * deform * 1e7
+
+
+def product(kind, fls, f, lats, lons):
+    """Field to plot (negative = below terrain) and the levels used."""
+    psfc = f['PSFC'] / 100.0
+    if kind == 'icing':
+        p = min([600, 500], key=lambda q: abs(q - fl_to_hpa(fls[0])))
+        return np.where(psfc < p + 10, -1.0, icing(f, p)), [p]
+    lo, hi = fl_to_hpa(fls[0]) + 12, fl_to_hpa(fls[-1]) - 12          # pressure bounds of the layer
+    levs = sorted([q for q in (475, 450, 425, 400, 350, 325, 300) if hi <= q <= lo], reverse=True)
+    ti = np.max([ellrod(f, a, b, lats, lons) for a, b in zip(levs, levs[1:])], axis=0)
+    return np.where(psfc < levs[0] + 10, -1.0, ti), levs
 
 
 # ───────────────────────────────────────────────────────────── plotting
 ICE_BOUNDS = [0.5, 1.5, 2.5, 3.5, 10]
 ICE_COLORS = ['#a6d8ff', '#3a8ee6', '#ff9f1c', '#d62828']
 ICE_LABELS = ['Trace', 'Light', 'Moderate', 'Severe']
-TURB_BOUNDS = [0.10, 0.20, 0.45, 5]
+TURB_BOUNDS = [4, 8, 12, 1e4]
 TURB_COLORS = ['#ffe066', '#ff9f1c', '#d62828']
-TURB_LABELS = ['Light (EDR 0.10-0.20)', 'Moderate (0.20-0.45)', 'Severe (>0.45)']
+TURB_LABELS = ['Light (TI 4-8)', 'Moderate (TI 8-12)', 'Severe (TI >12)']
 
 _borders = None
 
@@ -315,40 +278,23 @@ def main():
     now = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
     ist_today = (now + IST).date()
     days = [ist_today, ist_today + dt.timedelta(days=1)]
-    runs = recent_runs(now)
-    status = {'generated_utc': now.strftime('%Y-%m-%dT%H:%MZ'), 'domain': [W, E, S, N],
-              'note': 'NOAA GFS icing severity / GTG turbulence (WAFC Washington processing) - guidance, not official blended WAFS',
-              'dates': {}}
-
+    runs = recent_runs(now, back=6)
+    status = {'generated_utc': now.strftime('%Y-%m-%dT%H:%MZ'), 'domain': [W, E, S, N], 'note': NOTE, 'dates': {}}
     tmp = tempfile.mkdtemp()
-    file_index = {}      # run -> {fh: url}
-    decoded = {}         # (run, fh) -> fields or None
+    cache = {}
 
-    def fields_for(run, fh):
-        key = (run, fh)
-        if key in decoded:
-            return decoded[key]
-        if SYNTH:
-            decoded[key] = 'synthetic'
-            return decoded[key]
-        if run not in file_index:
-            file_index[run] = hazard_files(run)
-            log(f'  run {run:%Y%m%d %HZ}: {len(file_index[run])} hazard files listed')
-        url = file_index[run].get(fh)
-        decoded[key] = None
-        if url:
-            dest = os.path.join(tmp, f'{run:%Y%m%d%H}_f{fh:03d}.grib2')
-            log(f'  fetching {url}')
-            if download(url, dest):
+    def get(run, fh):
+        if (run, fh) not in cache:
+            cache[(run, fh)] = None
+            if SYNTH:
+                cache[(run, fh)] = 'synthetic'
+            elif available(run, fh):
+                log(f'  GFS {run:%Y%m%d %HZ} +{fh}h')
                 try:
-                    flds = read_fields(dest)
-                    if flds['icing'] or flds['turb']:
-                        decoded[key] = (flds, url)
-                        log(f'    icing levels {sorted(flds["icing"])}  turb levels {sorted(flds["turb"])}')
+                    cache[(run, fh)] = load(run, fh, tmp)
                 except Exception as e:
-                    log('    decode failed:', e)
-                os.remove(dest)
-        return decoded[key]
+                    log('    failed:', e)
+        return cache[(run, fh)]
 
     for day in days:
         dkey = day.strftime('%Y%m%d')
@@ -360,47 +306,37 @@ def main():
             ist = valid + IST
             hhmm = ist.strftime('%H%M')
             got = None
-            for run in runs:                                   # newest usable cycle first
+            for run in runs:                                   # newest published cycle first
                 fh = int((valid - run).total_seconds() // 3600)
-                if fh < 0 or fh > MAX_FH:
-                    continue
-                if not SYNTH and fh not in hazard_files_cached(file_index, run):
-                    continue
-                res = fields_for(run, fh)
-                if res:
-                    got = (run, fh, res)
-                    break
+                if 0 <= fh <= MAX_FH:
+                    res = get(run, fh)
+                    if res:
+                        got = (run, fh, res)
+                        break
             for pid, p in PRODUCTS.items():
                 entry = status['dates'][dkey].setdefault(pid, {})
                 fname = f'{pid}_{hhmm}.png'
                 title = f'{p["label"]}   VALID {hhmm} IST  {ist:%d %b %Y}'.upper()
+                path = os.path.join(ddir, fname)
                 if not got:
-                    plot(None, None, None, p['kind'], title, 'No GFS hazard data available for this time.', os.path.join(ddir, fname))
+                    plot(None, None, None, p['kind'], title, 'No GFS data available for this time.', path)
                     entry[hhmm] = {'file': f'{dkey}/{fname}', 'available': False}
                     continue
                 run, fh, res = got
                 if res == 'synthetic':
                     field, la, lo = synthetic(p['kind'], run, fh)
-                    used = p['fls'][-1:]
+                    field = field * (25 if p['kind'] == 'turb' else 1)
+                    levs = []
                 else:
-                    flds, url = res
-                    levels = flds[p['kind']]
-                    chosen = pick_levels(list(levels), p['fls'])
-                    if chosen:
-                        stack = [levels[c][0] for c in chosen]
-                        field = stack[0] if len(stack) == 1 else np.ma.max(np.ma.stack(stack), axis=0)
-                        la, lo = levels[chosen[0]][1], levels[chosen[0]][2]
-                        if p['kind'] == 'turb' and np.ma.max(field) > 2:   # EDR x 100 scaling
-                            field = np.where(field >= 0, field / 100.0, field)
-                        used = sorted(hpa_to_fl(c) for c in chosen)
-                    else:
-                        field, la, lo, used = None, None, None, []
-                lv = ('FL' + '/'.join(str(u) for u in used)) if used else 'n/a'
-                sub = (f'GFS {run:%d %b %HZ} +{fh:02d}h  |  levels used: {lv}  |  '
-                       f'NOAA GFS {"icing severity" if p["kind"] == "icing" else "GTG turbulence (EDR)"} - guidance, not official WAFS')
-                plot(field, la, lo, p['kind'], title, sub, os.path.join(ddir, fname))
-                entry[hhmm] = {'file': f'{dkey}/{fname}', 'available': field is not None,
-                               'run': run.strftime('%Y%m%d%H'), 'fh': fh, 'levels': used}
+                    flds, la, lo = res
+                    field, levs = product(p['kind'], p['fls'], flds, la, lo)
+                method = ('icing from GFS supercooled cloud water' if p['kind'] == 'icing'
+                          else 'Ellrod turbulence index TI1, worst of the layer')
+                lv = '/'.join(f'{q} hPa' for q in levs) or 'n/a'
+                sub = f'GFS {run:%d %b %HZ} +{fh:02d}h  |  {lv}  |  {method}  |  derived guidance, not official WAFS'
+                plot(field, la, lo, p['kind'], title, sub, path)
+                entry[hhmm] = {'file': f'{dkey}/{fname}', 'available': True,
+                               'run': run.strftime('%Y%m%d%H'), 'fh': fh, 'levels_hpa': levs}
             log(f'{dkey} {hhmm} IST: ' + (f'GFS {got[0]:%d %HZ} +{got[1]}h' if got else 'NO DATA'))
 
     with open(os.path.join(OUT, 'latest.json'), 'w') as f:
@@ -408,13 +344,6 @@ def main():
     write_index(status)
     shutil.rmtree(tmp, ignore_errors=True)
     log('done')
-
-
-def hazard_files_cached(file_index, run):
-    if run not in file_index:
-        file_index[run] = hazard_files(run)
-        log(f'  run {run:%Y%m%d %HZ}: {len(file_index[run])} hazard files listed')
-    return file_index[run]
 
 
 def write_index(status):
