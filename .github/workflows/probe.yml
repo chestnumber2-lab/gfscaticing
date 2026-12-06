@@ -6,8 +6,7 @@ jobs:
     steps:
       - shell: bash {0}
         run: |
-          Y=$(date -u -d yesterday +%Y%m%d); T=$(date -u +%Y%m%d); P='https://imd-proxy.chestnumber2.workers.dev/?url='; N=https://nomads.ncep.noaa.gov/pub/data/nccf/com
-          get(){ curl -s -m 120 -o /tmp/o -w "HTTP %{http_code} %{size_download}B  $1\n" "$P$1"; }
-          get $N/gfs/prod/gfs.$Y/00/atmos/; grep -o 'href="[^"]*"' /tmp/o | grep -i -E 'wafs|awf|gtg|icing' | head -20
-          for u in $N/ $N/wafs/ $N/wafs/prod/ $N/wafs/prod/wafs.$T/ $N/wafs/prod/wafs.$Y/ $N/wafs/prod/wafs.$Y/00/ $N/wafs/prod/wafs.$Y/00/grib2/ $N/wafs/prod/wafs.$Y/00/grib2/0p25/ $N/wafs/prod/wafs.$Y/00/grib2/0p25/blending/; do
-            get $u; grep -o 'href="[^"]*"' /tmp/o | grep -v -E '\?|^href="/' | head -25; done
+          P='https://imd-proxy.chestnumber2.workers.dev/?url='; N=https://nomads.ncep.noaa.gov/pub/data/nccf/com
+          get(){ curl -s -m 120 -o /tmp/o -w "HTTP %{http_code} %{size_download}B  $1\n" "$P$1"; grep -o 'href="[^"]*"' /tmp/o | grep -v -E '\?|^href="/' | sed 's/href=//' | tr '\n' ' ' | head -c 2500; echo; }
+          get $N/
+          for d in gtgn cip; do get $N/$d/; get $N/$d/prod/; L=$(grep -o 'href="[^"]*"' /tmp/o | grep -v -E '\?|^href="/' | tail -1 | sed 's/href="//;s/"//'); get $N/$d/prod/$L; L2=$(grep -o 'href="[^"]*"' /tmp/o | grep -v -E '\?|^href="/' | tail -1 | sed 's/href="//;s/"//'); get $N/$d/prod/$L$L2; done
