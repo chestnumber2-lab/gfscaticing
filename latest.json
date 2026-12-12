@@ -1,0 +1,336 @@
+{
+ "generated_utc": "2026-12-12T08:56Z",
+ "domain": [
+  60.0,
+  100.0,
+  5.0,
+  38.0
+ ],
+ "note": "Derived from NOAA GFS 0.25 deg: icing from supercooled cloud liquid water (-20 to 0 C); CAT from the Ellrod-Knapp index (vertical wind shear x deformation). Guidance only, not official WAFS",
+ "dates": {
+  "20261212": {
+   "icing_fl140": {
+    "0830": {
+     "file": "20261212/icing_fl140_0830.png",
+     "available": true,
+     "run": "2026121200",
+     "fh": 3,
+     "levels_hpa": [
+      600
+     ]
+    },
+    "1130": {
+     "file": "20261212/icing_fl140_1130.png",
+     "available": true,
+     "run": "2026121200",
+     "fh": 6,
+     "levels_hpa": [
+      600
+     ]
+    },
+    "1430": {
+     "file": "20261212/icing_fl140_1430.png",
+     "available": true,
+     "run": "2026121200",
+     "fh": 9,
+     "levels_hpa": [
+      600
+     ]
+    },
+    "1730": {
+     "file": "20261212/icing_fl140_1730.png",
+     "available": true,
+     "run": "2026121200",
+     "fh": 12,
+     "levels_hpa": [
+      600
+     ]
+    }
+   },
+   "icing_fl180": {
+    "0830": {
+     "file": "20261212/icing_fl180_0830.png",
+     "available": true,
+     "run": "2026121200",
+     "fh": 3,
+     "levels_hpa": [
+      500
+     ]
+    },
+    "1130": {
+     "file": "20261212/icing_fl180_1130.png",
+     "available": true,
+     "run": "2026121200",
+     "fh": 6,
+     "levels_hpa": [
+      500
+     ]
+    },
+    "1430": {
+     "file": "20261212/icing_fl180_1430.png",
+     "available": true,
+     "run": "2026121200",
+     "fh": 9,
+     "levels_hpa": [
+      500
+     ]
+    },
+    "1730": {
+     "file": "20261212/icing_fl180_1730.png",
+     "available": true,
+     "run": "2026121200",
+     "fh": 12,
+     "levels_hpa": [
+      500
+     ]
+    }
+   },
+   "cat_fl210_240": {
+    "0830": {
+     "file": "20261212/cat_fl210_240_0830.png",
+     "available": true,
+     "run": "2026121200",
+     "fh": 3,
+     "levels_hpa": [
+      500,
+      400
+     ]
+    },
+    "1130": {
+     "file": "20261212/cat_fl210_240_1130.png",
+     "available": true,
+     "run": "2026121200",
+     "fh": 6,
+     "levels_hpa": [
+      500,
+      400
+     ]
+    },
+    "1430": {
+     "file": "20261212/cat_fl210_240_1430.png",
+     "available": true,
+     "run": "2026121200",
+     "fh": 9,
+     "levels_hpa": [
+      500,
+      400
+     ]
+    },
+    "1730": {
+     "file": "20261212/cat_fl210_240_1730.png",
+     "available": true,
+     "run": "2026121200",
+     "fh": 12,
+     "levels_hpa": [
+      500,
+      400
+     ]
+    }
+   },
+   "cat_fl270_300": {
+    "0830": {
+     "file": "20261212/cat_fl270_300_0830.png",
+     "available": true,
+     "run": "2026121200",
+     "fh": 3,
+     "levels_hpa": [
+      400,
+      300
+     ]
+    },
+    "1130": {
+     "file": "20261212/cat_fl270_300_1130.png",
+     "available": true,
+     "run": "2026121200",
+     "fh": 6,
+     "levels_hpa": [
+      400,
+      300
+     ]
+    },
+    "1430": {
+     "file": "20261212/cat_fl270_300_1430.png",
+     "available": true,
+     "run": "2026121200",
+     "fh": 9,
+     "levels_hpa": [
+      400,
+      300
+     ]
+    },
+    "1730": {
+     "file": "20261212/cat_fl270_300_1730.png",
+     "available": true,
+     "run": "2026121200",
+     "fh": 12,
+     "levels_hpa": [
+      400,
+      300
+     ]
+    }
+   }
+  },
+  "20261213": {
+   "icing_fl140": {
+    "0830": {
+     "file": "20261213/icing_fl140_0830.png",
+     "available": true,
+     "run": "2026121200",
+     "fh": 27,
+     "levels_hpa": [
+      600
+     ]
+    },
+    "1130": {
+     "file": "20261213/icing_fl140_1130.png",
+     "available": true,
+     "run": "2026121200",
+     "fh": 30,
+     "levels_hpa": [
+      600
+     ]
+    },
+    "1430": {
+     "file": "20261213/icing_fl140_1430.png",
+     "available": true,
+     "run": "2026121200",
+     "fh": 33,
+     "levels_hpa": [
+      600
+     ]
+    },
+    "1730": {
+     "file": "20261213/icing_fl140_1730.png",
+     "available": true,
+     "run": "2026121200",
+     "fh": 36,
+     "levels_hpa": [
+      600
+     ]
+    }
+   },
+   "icing_fl180": {
+    "0830": {
+     "file": "20261213/icing_fl180_0830.png",
+     "available": true,
+     "run": "2026121200",
+     "fh": 27,
+     "levels_hpa": [
+      500
+     ]
+    },
+    "1130": {
+     "file": "20261213/icing_fl180_1130.png",
+     "available": true,
+     "run": "2026121200",
+     "fh": 30,
+     "levels_hpa": [
+      500
+     ]
+    },
+    "1430": {
+     "file": "20261213/icing_fl180_1430.png",
+     "available": true,
+     "run": "2026121200",
+     "fh": 33,
+     "levels_hpa": [
+      500
+     ]
+    },
+    "1730": {
+     "file": "20261213/icing_fl180_1730.png",
+     "available": true,
+     "run": "2026121200",
+     "fh": 36,
+     "levels_hpa": [
+      500
+     ]
+    }
+   },
+   "cat_fl210_240": {
+    "0830": {
+     "file": "20261213/cat_fl210_240_0830.png",
+     "available": true,
+     "run": "2026121200",
+     "fh": 27,
+     "levels_hpa": [
+      500,
+      400
+     ]
+    },
+    "1130": {
+     "file": "20261213/cat_fl210_240_1130.png",
+     "available": true,
+     "run": "2026121200",
+     "fh": 30,
+     "levels_hpa": [
+      500,
+      400
+     ]
+    },
+    "1430": {
+     "file": "20261213/cat_fl210_240_1430.png",
+     "available": true,
+     "run": "2026121200",
+     "fh": 33,
+     "levels_hpa": [
+      500,
+      400
+     ]
+    },
+    "1730": {
+     "file": "20261213/cat_fl210_240_1730.png",
+     "available": true,
+     "run": "2026121200",
+     "fh": 36,
+     "levels_hpa": [
+      500,
+      400
+     ]
+    }
+   },
+   "cat_fl270_300": {
+    "0830": {
+     "file": "20261213/cat_fl270_300_0830.png",
+     "available": true,
+     "run": "2026121200",
+     "fh": 27,
+     "levels_hpa": [
+      400,
+      300
+     ]
+    },
+    "1130": {
+     "file": "20261213/cat_fl270_300_1130.png",
+     "available": true,
+     "run": "2026121200",
+     "fh": 30,
+     "levels_hpa": [
+      400,
+      300
+     ]
+    },
+    "1430": {
+     "file": "20261213/cat_fl270_300_1430.png",
+     "available": true,
+     "run": "2026121200",
+     "fh": 33,
+     "levels_hpa": [
+      400,
+      300
+     ]
+    },
+    "1730": {
+     "file": "20261213/cat_fl270_300_1730.png",
+     "available": true,
+     "run": "2026121200",
+     "fh": 36,
+     "levels_hpa": [
+      400,
+      300
+     ]
+    }
+   }
+  }
+ }
+}
