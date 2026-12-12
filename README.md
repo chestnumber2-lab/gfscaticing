@@ -30,6 +30,6 @@ Products: `icing_fl140`, `icing_fl180`, `cat_fl210_240`, `cat_fl270_300`.
 
 ## Run it
 
-- Automatically at 0535, 1135, 1735 and 2335 UTC.
+- Automatically every hour (at :17), from the newest GFS run available.
 - Manually: Actions → *GFS icing/CAT charts* → Run workflow.
 - Locally: `pip install -r requirements.txt && python make_charts.py out` (`TEST_SYNTHETIC=1` plots made-up fields without downloading).

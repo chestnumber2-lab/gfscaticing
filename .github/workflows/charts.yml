@@ -2,8 +2,9 @@ name: GFS icing/CAT charts
 
 on:
   schedule:
-    # ~35 min after each cycle's aviation hazard output is normally ready
-    - cron: '35 5,11,17,23 * * *'
+    # Hourly: GitHub often drops or delays scheduled runs, so try often.
+    # Each run just rebuilds from the newest GFS cycle already published.
+    - cron: '17 * * * *'
   workflow_dispatch:
 
 permissions:
